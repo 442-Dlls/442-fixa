@@ -1,0 +1,18 @@
+{
+  "name": "442-fixa",
+  "productName": "442 fixa",
+  "version": "2.1.2",
+  "description": "Painel de mira fixa para Windows e FiveM",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "build:monitor": "node scripts/build-monitor.cjs",
+    "prestart": "npm run build:monitor",
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs"
+  },
+  "engines": { "node": ">=22.12.0" },
+  "devDependencies": { "electron": "45.2.3" }
+}
+
+

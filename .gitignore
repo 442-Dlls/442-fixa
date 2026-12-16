@@ -1,0 +1,6 @@
+node_modules/
+dist/
+/native/442-monitor.exe
+*.log
+settings.json
+442-diagnostico.json
