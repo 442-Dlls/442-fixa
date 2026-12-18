@@ -1,7 +1,7 @@
 {
   "name": "442-fixa",
   "productName": "442 fixa",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "description": "Painel de mira fixa para Windows e FiveM",
   "main": "main.cjs",
   "private": true,
@@ -20,7 +20,7 @@
     "appId": "br.fixa442.desktop",
     "productName": "442 fixa",
     "asar": false,
-    "files": ["main.cjs", "preload.cjs", "updater.cjs", "package.json", "src/**/*", "assets/**/*", "native/442-monitor.exe"],
+    "files": ["main.cjs", "preload.cjs", "updater.cjs", "overlay-presence.cjs", "package.json", "src/**/*", "assets/**/*", "native/442-monitor.exe"],
     "win": { "target": "nsis", "icon": "assets/icon.ico" },
     "nsis": {
       "oneClick": true,

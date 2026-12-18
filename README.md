@@ -1,6 +1,6 @@
 # 442 fixa
 
-O 442 fixa é um aplicativo para Windows que permite desenhar uma mira fixa e exibi-la no centro da tela enquanto você joga FiveM. Esta é a versão **2.1.4** do aplicativo, com editor em português, sobreposição externa e atualização automática.
+O 442 fixa é um aplicativo para Windows que permite desenhar uma mira fixa e exibi-la no centro da tela enquanto você joga FiveM. Esta é a versão **2.1.5** do aplicativo, com editor em português, sobreposição externa e atualização automática.
 
 ## Instalação e atualizações automáticas
 
@@ -56,6 +56,8 @@ cl_crosshairalpha "255";cl_crosshaircolor "5";cl_crosshaircolor_b "255";cl_cross
 - Transparência do painel, banner personalizado e diagnóstico salvo sob demanda.
 
 ## Se a mira sumir
+
+A partir da versão 2.1.5, o 442 mantém a sobreposição acima do jogo sem roubar o foco, tolera oscilações breves na detecção do FiveM e reinicia automaticamente o detector ou a janela da mira se houver falha. Essas medidas se aplicam aos modos de janela e tela cheia sem bordas.
 
 Em **Visuais**, confira o monitor selecionado e clique em **Recuperar mira**. Nos modos de sobreposição, o botão recria a janela da mira, oculta o painel e força a exibição por 15 segundos. Use **Sempre · modo manual** para confirmar que a mira aparece na área de trabalho. Se ela aparecer na área de trabalho e sumir ao entrar em tela cheia exclusiva, use janela ou tela cheia sem bordas para exibir a sobreposição.
 

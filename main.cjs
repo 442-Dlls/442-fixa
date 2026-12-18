@@ -4,6 +4,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const C = require('./src/config.js');
 const os=require('node:os');
+const {createPresenceTracker,shouldShowOverlay}=require('./overlay-presence.cjs');
 app.setName('442 fixa');
 if(process.platform==='win32')app.setAppUserModelId('br.fixa442.desktop');
 if(!app.isPackaged && process.env.FIXA_TEST_DATA) app.setPath('userData',process.env.FIXA_TEST_DATA);
@@ -16,6 +17,13 @@ let recovering=false;
 let registeredKey=null;
 let monitorUpdated=0;
 let monitorConfirmed=false;
+const presence=createPresenceTracker();
+let monitorRetry;
+let monitorRestarting=false;
+let overlayLoading;
+let overlayRetryAt=0;
+let overlayUnresponsiveAt=0;
+let overlayRaisedAt=0;
 let stopUpdater;
 let updateStatus='Atualizações automáticas';
 if (!gotLock) app.quit();
@@ -29,16 +37,27 @@ function persist() {
   catch {saveError=true; broadcast();}
 }
 function updateOverlay() {
-  if(!overlay||overlay.isDestroyed()) return;
-  const safe=visibleConfig(config);
-  if(safe.adjusted){config=safe.config;persist();broadcast();}
+  if(closing || !config) return;
+  const now=Date.now();
+  const show=shouldShowOverlay(config,connection,now,compareUntil,testUntil);
+  if(overlayLoading) return;
+  if(!overlay||overlay.isDestroyed()||overlay.webContents.isCrashed()||
+      (overlayUnresponsiveAt&&now-overlayUnresponsiveAt>=5000)){
+    if(show&&now>=overlayRetryAt)loadOverlay().catch(()=>{});
+    return;
+  }
   const b=selectedDisplay().bounds;
   const old=overlay.getBounds();
-  if(['x','y','width','height'].some(k=>b[k]!==old[k])) overlay.setBounds(b);
-  const autoShow=config.overlayMode==='manual'||(config.overlayMode==='running'&&connection.running)||(config.overlayMode==='focus'&&connection.active);
-  const show=Date.now()>=compareUntil && config.enabled && (autoShow||Date.now()<testUntil);
-  if(show && !overlay.isVisible()) overlay.showInactive();
-  if(!show && overlay.isVisible()) overlay.hide();
+  const boundsChanged=['x','y','width','height'].some(k=>b[k]!==old[k]);
+  if(boundsChanged)overlay.setBounds(b);
+  if(!show){if(overlay.isVisible())overlay.hide();return;}
+  const wasHidden=!overlay.isVisible();
+  if(!overlay.isAlwaysOnTop())overlay.setAlwaysOnTop(true,'screen-saver');
+  if(wasHidden)overlay.showInactive();
+  if((!panel||panel.isDestroyed()||!panel.isFocused())&&(wasHidden||boundsChanged||now-overlayRaisedAt>=1200)){
+    overlay.moveTop();
+    overlayRaisedAt=now;
+  }
 }
 function showPanel() { if(!panel || panel.isDestroyed()) return; panel.show(); panel.focus(); }
 function refreshTray(){
@@ -80,25 +99,63 @@ function protectWindow(window){
   window.webContents.on('will-navigate',e=>e.preventDefault());
 }
 function loadOverlay(){
+  if(overlayLoading)return overlayLoading;
   if(overlay&&!overlay.isDestroyed())overlay.destroy();
+  overlayRetryAt=Date.now()+1500;
+  overlayUnresponsiveAt=0;
+  overlayRaisedAt=0;
   overlay=new BrowserWindow({...selectedDisplay().bounds,frame:false,transparent:true,backgroundColor:'#00000000',
     show:false,skipTaskbar:true,focusable:false,resizable:false,hasShadow:false,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   overlay.setIgnoreMouseEvents(true); overlay.setAlwaysOnTop(true,'screen-saver');
   protectWindow(overlay);
-  return overlay.loadFile('src/overlay.html');
+  const win=overlay;
+  win.webContents.on('render-process-gone',()=>{if(overlay===win&&!closing)updateOverlay();});
+  win.on('unresponsive',()=>{if(overlay===win)overlayUnresponsiveAt=Date.now();});
+  win.on('responsive',()=>{if(overlay===win)overlayUnresponsiveAt=0;});
+  overlayLoading=win.loadFile('src/overlay.html').then(()=>{
+    if(overlay===win&&!win.isDestroyed())broadcast();
+  }).catch(error=>{
+    if(!win.isDestroyed())win.destroy();
+    throw error;
+  }).finally(()=>{overlayLoading=null;updateOverlay();});
+  return overlayLoading;
+}
+function publishPresence(next){
+  if(next.running===connection.running&&next.active===connection.active&&next.error===connection.error)return;
+  connection=next;
+  broadcast();
+  updateOverlay();
+}
+function monitorFailed(child){
+  if(closing||monitor!==child||monitorRestarting)return;
+  monitorRestarting=true;
+  monitorConfirmed=false;
+  publishPresence(presence.update({error:true},Date.now()));
+  if(child.exitCode===null)child.kill();
+  monitorRetry=setTimeout(()=>{if(!closing){monitorRestarting=false;startMonitor();}},2000);
 }
 function startMonitor() {
   monitorUpdated=Date.now();
-  monitor=spawn(path.join(__dirname,'native','442-monitor.exe'),[String(process.pid)],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+  monitorConfirmed=false;
+  const child=spawn(path.join(__dirname,'native','442-monitor.exe'),[String(process.pid)],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+  monitor=child;
   let buffer='';
-  monitor.stdout.on('data',chunk=>{
+  let failures=0;
+  child.stdout.on('data',chunk=>{
+    if(monitor!==child||monitorRestarting)return;
     buffer+=chunk.toString(); const lines=buffer.split(/\r?\n/);buffer=lines.pop();
-    for(const line of lines) try {const v=JSON.parse(line);monitorUpdated=Date.now();monitorConfirmed=!v.error;connection={running:!!v.running,active:!!v.active,error:!!v.error};broadcast();updateOverlay();} catch {}
+    for(const line of lines)try{
+      const v=JSON.parse(line);
+      if(typeof v.running!=='boolean'||typeof v.active!=='boolean'||typeof v.error!=='boolean')continue;
+      monitorUpdated=Date.now();monitorConfirmed=!v.error;
+      publishPresence(presence.update(v,monitorUpdated));
+      failures=v.error?failures+1:0;
+      if(failures>=3){monitorFailed(child);break;}
+    }catch{}
   });
-  monitor.on('error',()=>{connection={running:false,active:false,error:true};broadcast();updateOverlay();});
-  monitor.on('exit',()=>{if(!closing){connection={running:false,active:false,error:true};broadcast();updateOverlay();}});
-  timer=setInterval(()=>{if(Date.now()-monitorUpdated>6000&&!connection.error){connection={running:false,active:false,error:true};broadcast();updateOverlay();}if(compareUntil && Date.now()>=compareUntil){compareUntil=0;updateOverlay();}if(testUntil && Date.now()>testUntil){testUntil=0;recovering=false;broadcast();updateOverlay();}},300);
+  child.on('error',()=>monitorFailed(child));
+  child.once('exit',()=>monitorFailed(child));
 }
 app.whenReady().then(()=>{
   configPath=path.join(app.getPath('userData'),'settings.json');
@@ -111,6 +168,14 @@ app.whenReady().then(()=>{
   tray.on('double-click',showPanel);
   setShortcut(config.shortcutKey,false);
   startMonitor();
+  timer=setInterval(()=>{
+    const now=Date.now();
+    if(monitor&&!monitorRestarting&&now-monitorUpdated>6000)monitorFailed(monitor);
+    publishPresence(presence.read(now));
+    if(compareUntil&&now>=compareUntil)compareUntil=0;
+    if(testUntil&&now>=testUntil){testUntil=0;recovering=false;broadcast();}
+    updateOverlay();
+  },300);
   if(app.isPackaged && process.platform==='win32'){
     const {autoUpdater}=require('electron-updater');
     const {startUpdater}=require('./updater.cjs');
@@ -123,7 +188,7 @@ app.whenReady().then(()=>{
   }
 });
 app.on('second-instance',showPanel);
-app.on('before-quit',()=>{closing=true;stopUpdater?.();clearTimeout(saveTimer);if(config)persist();if(monitor)monitor.kill();clearInterval(timer);globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{closing=true;stopUpdater?.();clearTimeout(saveTimer);clearTimeout(monitorRetry);if(config)persist();if(monitor)monitor.kill();clearInterval(timer);globalShortcut.unregisterAll();});
 ipcMain.handle('get-state',()=>state());
 ipcMain.handle('save-config',(_,value)=>{
   const previousMode=config.overlayMode;
