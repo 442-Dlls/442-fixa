@@ -15,6 +15,9 @@ let compareUntil=0;
 let recovering=false;
 let registeredKey=null;
 let monitorUpdated=0;
+let monitorConfirmed=false;
+let stopUpdater;
+let updateStatus='Atualizações automáticas';
 if (!gotLock) app.quit();
 function displays() { return screen.getAllDisplays().map((d,i)=>({id:String(d.id),name:d.label || `Monitor ${i+1}`,primary:d.id === screen.getPrimaryDisplay().id,width:d.bounds.width,height:d.bounds.height,scaleFactor:d.scaleFactor})); }
 function selectedDisplay() { return screen.getAllDisplays().find(d=>String(d.id)===config.monitor) || screen.getPrimaryDisplay(); }
@@ -38,6 +41,16 @@ function updateOverlay() {
   if(!show && overlay.isVisible()) overlay.hide();
 }
 function showPanel() { if(!panel || panel.isDestroyed()) return; panel.show(); panel.focus(); }
+function refreshTray(){
+  if(!tray || tray.isDestroyed()) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    {label:'Abrir 442 fixa',click:showPanel},
+    {label:'Ativar / desativar mira',click:()=>{config.enabled=!config.enabled;persist();broadcast();updateOverlay();}},
+    {type:'separator'},
+    {label:updateStatus,enabled:false},
+    {label:'Sair',click:()=>app.quit()}
+  ]));
+}
 function setShortcut(key,save=true){
   if(!C.shortcutKeys.includes(key))return{ok:false,error:'Escolha uma tecla da lista.'};
   if(key===registeredKey&&shortcut)return{ok:true};
@@ -81,7 +94,7 @@ function startMonitor() {
   let buffer='';
   monitor.stdout.on('data',chunk=>{
     buffer+=chunk.toString(); const lines=buffer.split(/\r?\n/);buffer=lines.pop();
-    for(const line of lines) try {const v=JSON.parse(line);monitorUpdated=Date.now();connection={running:!!v.running,active:!!v.active,error:!!v.error};broadcast();updateOverlay();} catch {}
+    for(const line of lines) try {const v=JSON.parse(line);monitorUpdated=Date.now();monitorConfirmed=!v.error;connection={running:!!v.running,active:!!v.active,error:!!v.error};broadcast();updateOverlay();} catch {}
   });
   monitor.on('error',()=>{connection={running:false,active:false,error:true};broadcast();updateOverlay();});
   monitor.on('exit',()=>{if(!closing){connection={running:false,active:false,error:true};broadcast();updateOverlay();}});
@@ -94,13 +107,23 @@ app.whenReady().then(()=>{
   makeWindows();
   tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'assets/icon.png')));
   tray.setToolTip(`442 fixa · ${config.shortcutKey} para abrir`);
-  tray.setContextMenu(Menu.buildFromTemplate([{label:'Abrir 442 fixa',click:showPanel},{label:'Ativar / desativar mira',click:()=>{config.enabled=!config.enabled;persist();broadcast();updateOverlay();}},{type:'separator'},{label:'Sair',click:()=>app.quit()}]));
+  refreshTray();
   tray.on('double-click',showPanel);
   setShortcut(config.shortcutKey,false);
   startMonitor();
+  if(app.isPackaged && process.platform==='win32'){
+    const {autoUpdater}=require('electron-updater');
+    const {startUpdater}=require('./updater.cjs');
+    stopUpdater=startUpdater({
+      updater:autoUpdater,
+      canRestart:()=>monitorConfirmed&&!connection.error&&!connection.running&&!connection.active&&Date.now()-monitorUpdated<6000,
+      saveSettings:()=>{clearTimeout(saveTimer);persist();return !saveError;},
+      onStatus:value=>{updateStatus=value;refreshTray();}
+    });
+  }
 });
 app.on('second-instance',showPanel);
-app.on('before-quit',()=>{closing=true;clearTimeout(saveTimer);if(config)persist();if(monitor)monitor.kill();clearInterval(timer);globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{closing=true;stopUpdater?.();clearTimeout(saveTimer);if(config)persist();if(monitor)monitor.kill();clearInterval(timer);globalShortcut.unregisterAll();});
 ipcMain.handle('get-state',()=>state());
 ipcMain.handle('save-config',(_,value)=>{
   const previousMode=config.overlayMode;

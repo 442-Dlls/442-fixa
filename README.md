@@ -1,6 +1,12 @@
 # 442 fixa
 
-O 442 fixa é um aplicativo para Windows que permite desenhar uma mira fixa e exibi-la no centro da tela enquanto você joga FiveM. Esta é a versão **2.1.2** do aplicativo, com editor em português e sobreposição externa.
+O 442 fixa é um aplicativo para Windows que permite desenhar uma mira fixa e exibi-la no centro da tela enquanto você joga FiveM. Esta é a versão **2.1.4** do aplicativo, com editor em português, sobreposição externa e atualização automática.
+
+## Instalação e atualizações automáticas
+
+Baixe o instalador do Windows na página de [versões oficiais do 442](https://github.com/442-Dlls/442-fixa/releases/latest). Quem possui uma edição anterior sem atualizador precisa instalar essa versão uma vez.
+
+Depois da instalação, o 442 consulta o GitHub quando abre e a cada hora enquanto estiver em execução. Ele baixa novas versões estáveis em segundo plano e, quando o FiveM estiver fechado, aguarda 30 segundos, salva suas preferências, instala a atualização e reabre o aplicativo. Você pode acompanhar o estado pelo ícone na bandeja do Windows.
 
 ## Compatibilidade com o FiveM
 
@@ -70,3 +76,7 @@ As preferências ficam no `settings.json` da pasta de dados do 442 no Windows, n
 ```powershell
 npm test
 ```
+
+## Publicar uma atualização
+
+Para publicar uma versão nova, aumente o campo `version` em `package.json`, execute `npm install`, `npm test` e `npm run dist` no Windows. Crie uma Release estável no GitHub com a tag `v` seguida da versão e envie o instalador `442-fixa-Setup-<versão>.exe`, o arquivo `.blockmap` correspondente e `latest.yml`, todos gerados na pasta `dist/`. Publique os três arquivos juntos. O atualizador consulta essa Release automaticamente.

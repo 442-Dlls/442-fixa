@@ -1,7 +1,7 @@
 {
   "name": "442-fixa",
   "productName": "442 fixa",
-  "version": "2.1.2",
+  "version": "2.1.4",
   "description": "Painel de mira fixa para Windows e FiveM",
   "main": "main.cjs",
   "private": true,
@@ -9,10 +9,26 @@
     "build:monitor": "node scripts/build-monitor.cjs",
     "prestart": "npm run build:monitor",
     "start": "electron .",
-    "test": "node --test test/*.test.cjs"
+    "test": "node --test test/*.test.cjs",
+    "dist": "npm run build:monitor && electron-builder --win nsis --x64 --publish never"
   },
   "engines": { "node": ">=22.12.0" },
-  "devDependencies": { "electron": "45.2.3" }
+  "dependencies": { "electron-updater": "6.8.11" },
+  "devDependencies": { "electron": "45.2.3", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "br.fixa442.desktop",
+    "productName": "442 fixa",
+    "asar": false,
+    "files": ["main.cjs", "preload.cjs", "updater.cjs", "package.json", "src/**/*", "assets/**/*", "native/442-monitor.exe"],
+    "win": { "target": "nsis", "icon": "assets/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "442-fixa-Setup-${version}.${ext}"
+    },
+    "publish": { "provider": "github", "owner": "442-Dlls", "repo": "442-fixa", "releaseType": "release" }
+  }
 }
 
 
