@@ -4,7 +4,15 @@ O 442 fixa é um aplicativo para Windows que permite desenhar uma mira fixa e ex
 
 ## Instalação e atualizações automáticas
 
-Baixe o instalador do Windows na página de [versões oficiais do 442](https://github.com/442-Dlls/442-fixa/releases/latest). Quem possui uma edição anterior sem atualizador precisa instalar essa versão uma vez.
+### Instalar pelo CMD
+
+Feche o 442 se ele estiver aberto. Abra o **Prompt de Comando (CMD)** no Windows e cole a linha inteira. Ela baixa a versão estável do [GitHub oficial](https://github.com/442-Dlls/442-fixa/releases/latest), verifica o SHA-256 do instalador e instala no seu usuário em modo silencioso. Depois, abra **442 fixa** pelo menu Iniciar.
+
+```cmd
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $r=Invoke-RestMethod 'https://api.github.com/repos/442-Dlls/442-fixa/releases/latest'; $a=@($r.assets | Where-Object { $_.name -match '^442-fixa-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe$' }); if($a.Count -ne 1 -or $a[0].digest -notmatch '^sha256:[a-f0-9]{64}$'){throw 'Instalador oficial ou checksum indisponivel.'}; $exe=Join-Path $env:TEMP ('442-setup-'+[guid]::NewGuid()+'.exe'); try { Write-Host ('Baixando o 442 fixa '+$r.tag_name+'...'); Invoke-WebRequest -UseBasicParsing $a[0].browser_download_url -OutFile $exe; $sha=[Security.Cryptography.SHA256]::Create(); $f=[IO.File]::OpenRead($exe); try { $hash=[BitConverter]::ToString($sha.ComputeHash($f)).Replace('-','') } finally { $f.Dispose(); $sha.Dispose() }; if($hash -ine $a[0].digest.Substring(7)){throw 'Checksum invalido.'}; $p=Start-Process -FilePath $exe -ArgumentList '/S' -PassThru -Wait; if($p.ExitCode -ne 0){throw ('Falha na instalacao. Codigo: '+$p.ExitCode)}; Write-Host '442 fixa instalado. Abra pelo menu Iniciar.' } finally { Remove-Item -LiteralPath $exe -ErrorAction SilentlyContinue }"
+```
+
+O comando usa o Windows PowerShell que já vem com o Windows. Você também pode abrir a [página de versões](https://github.com/442-Dlls/442-fixa/releases/latest) e executar o instalador `.exe`. Quem usa uma edição anterior sem atualizador precisa instalar a versão atual uma vez.
 
 Depois da instalação, o 442 consulta o GitHub quando abre e a cada hora enquanto estiver em execução. Ele baixa novas versões estáveis em segundo plano e, quando o FiveM estiver fechado, aguarda 30 segundos, salva suas preferências, instala a atualização e reabre o aplicativo. Você pode acompanhar o estado pelo ícone na bandeja do Windows.
 
